@@ -6,7 +6,7 @@
   else raiz.Formato = fabrica();
 })(typeof self !== 'undefined' ? self : this, function () {
   var SITIO = 'https://fundacionreinaelizabeth.com';
-  var VERSION = '3';
+  var VERSION = '4';
   var MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
   // Direcciones que no pueden usar los proyectos (ya son secciones fijas o redirecciones antiguas)
   var RESERVADAS = ['admin', 'css', 'js', 'img', 'datos', 'noticias', 'publicaciones', 'transparencia', 'donar', 'contacto', '404', 'index', 'sitemap', 'robots', 'cname',
@@ -25,6 +25,11 @@
   function esc(t) {
     return String(t == null ? '' : t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
   }
+  // Solo direcciones http(s); cualquier otra cosa (javascript:, data:) se anula.
+  function urlSegura(u) { return /^https?:\/\//i.test(String(u || '').trim()) ? esc(String(u).trim()) : '#'; }
+  // Solo imágenes propias del sitio (/img/...); evita salir de url('...') en estilos.
+  function rutaImg(r) { return /^\/img\/[\w\/.-]+\.(jpe?g|png|webp|gif|svg)$/i.test(r || '') ? r : '/img/logo/logo-fundacion.png'; }
+  var CSP = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: https:; frame-src https://www.youtube-nocookie.com; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'";
   function enlazar(t) {
     t = esc(t);
     t = t.replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>');
@@ -92,13 +97,13 @@
     var proyectos = ordenarProyectos(datos.proyectos).map(function (p) { return '<li><a href="/' + esc(p.slug) + '/">' + esc(p.titulo) + '</a></li>'; }).join('');
     return '<footer class="pie"><div class="wrap"><div class="cols">' +
       '<div><h4>' + esc(sitio.nombre) + '</h4><p>' + esc(sitio.descripcionPie) + '</p>' +
-      (sitio.revista && sitio.revista.sitioWeb ? '<p>Entidad editora de la <a href="' + esc(sitio.revista.sitioWeb) + '" target="_blank" rel="noopener">' + esc(sitio.revista.titulo) + '</a>.</p>' : '') +
+      (sitio.revista && sitio.revista.sitioWeb ? '<p>Entidad editora de la <a href="' + urlSegura(sitio.revista.sitioWeb) + '" target="_blank" rel="noopener">' + esc(sitio.revista.titulo) + '</a>.</p>' : '') +
       (sitio.nit ? '<p>NIT ' + esc(sitio.nit) + '</p>' : '') + '</div>' +
       '<div><h4>Contacto</h4><ul>' +
       (c.direccion ? '<li>' + esc(c.direccion) + '</li>' : '') +
       (c.correo ? '<li><a href="mailto:' + esc(c.correo) + '">' + esc(c.correo) + '</a></li>' : '') +
       (c.whatsapp ? '<li><a href="' + wa(sitio, 'Hola, escribo desde la página de la Fundación Reina Elizabeth.') + '" target="_blank" rel="noopener">WhatsApp ' + esc(c.whatsapp) + '</a></li>' : '') +
-      (c.instagram ? '<li><a href="' + esc(c.instagram) + '" target="_blank" rel="noopener">Instagram</a></li>' : '') +
+      (c.instagram ? '<li><a href="' + urlSegura(c.instagram) + '" target="_blank" rel="noopener">Instagram</a></li>' : '') +
       '</ul></div>' +
       '<div><h4>La Fundación</h4><ul>' + proyectos +
       (datos.noticias.length ? '<li><a href="/noticias/">Noticias</a></li>' : '') +
@@ -114,7 +119,7 @@
     var anio = op.anio || new Date().getFullYear();
     var titulo = op.titulo ? op.titulo + ' – ' + sitio.nombre : sitio.nombre + ' – ' + sitio.lema;
     var imagen = SITIO + (op.imagen || '/img/logo/logo-fundacion.png');
-    return '<!doctype html>\n<html lang="es">\n<head>\n<meta charset="utf-8">\n<meta name="viewport" content="width=device-width, initial-scale=1">\n' +
+    return '<!doctype html>\n<html lang="es">\n<head>\n<meta charset="utf-8">\n<meta name="viewport" content="width=device-width, initial-scale=1">\n<meta http-equiv="Content-Security-Policy" content="' + CSP + '">\n<meta name="referrer" content="strict-origin-when-cross-origin">\n' +
       '<title>' + esc(titulo) + '</title>\n<meta name="description" content="' + esc(op.descripcion) + '">\n' +
       (op.noindex ? '<meta name="robots" content="noindex">\n' : '') +
       '<link rel="canonical" href="' + SITIO + op.ruta + '">\n' +
@@ -157,14 +162,14 @@
 
   function tarjetaProyecto(p) {
     return '<a class="tarjeta" href="/' + esc(p.slug) + '/">' +
-      '<div class="img" style="background-image:url(\'' + esc(p.portada || '/img/logo/logo-fundacion.png') + '\')"></div>' +
+      '<div class="img" style="background-image:url(\'' + esc(rutaImg(p.portada)) + '\')"></div>' +
       '<div class="cuerpo"><span class="etiqueta">' + esc(p.etiqueta || 'Proyecto') + '</span><h3>' + esc(p.titulo) + '</h3>' +
       '<p>' + esc(p.resumen || textoPlano(p.contenido, 150)) + '</p><span class="enlace">Conocer más →</span></div></a>';
   }
 
   function tarjetaNoticia(n) {
     return '<a class="tarjeta" href="/noticias/' + esc(n.slug) + '/">' +
-      (n.portada ? '<div class="img" style="background-image:url(\'' + esc(n.portada) + '\')"></div>' : '') +
+      (n.portada ? '<div class="img" style="background-image:url(\'' + esc(rutaImg(n.portada)) + '\')"></div>' : '') +
       '<div class="cuerpo"><span class="etiqueta">' + esc(n.categoria || 'Noticia') + '</span>' +
       (n.fecha ? '<div class="fecha">' + esc(fechaLarga(n.fecha)) + '</div>' : '') +
       '<h3>' + esc(n.titulo) + '</h3><p>' + esc(textoPlano(n.contenido, 140)) + '</p><span class="enlace">Leer →</span></div></a>';
@@ -176,7 +181,7 @@
     var noticias = ordenarNoticias(datos.noticias).slice(0, 3);
     var ind = (sitio.indicadores || []).filter(function (x) { return x.valor; });
     var cuerpo =
-      '<section class="hero" style="background-image:url(\'' + esc(sitio.heroFoto) + '\')"><div class="wrap">' +
+      '<section class="hero" style="background-image:url(\'' + esc(rutaImg(sitio.heroFoto)) + '\')"><div class="wrap">' +
       '<span class="eyebrow">' + esc(sitio.nombre) + ' · Santa Marta</span><h1>' + esc(sitio.heroTitulo || sitio.lema) + '</h1>' +
       '<p class="lead">' + esc(sitio.heroTexto) + '</p>' +
       '<div class="botones"><a class="btn btn-accion" href="/donar/">Haga una donación</a><a class="btn btn-borde" href="#programas">Conozca nuestros programas</a></div>' +
@@ -216,7 +221,7 @@
     var cuerpo = cab(p.etiqueta, p.titulo, p.resumen, esc(p.titulo)) +
       '<section class="bloque blanco"><div class="wrap ' + (p.portada ? 'duo' : 'estrecho') + '">' +
       '<div class="texto">' + textoAHtml(p.contenido) +
-      (p.enlace ? '<div class="botones mt"><a class="btn btn-primario" href="' + esc(p.enlace) + '" target="_blank" rel="noopener">' + esc(p.textoEnlace || 'Más información') + '</a></div>' : '') +
+      (p.enlace ? '<div class="botones mt"><a class="btn btn-primario" href="' + urlSegura(p.enlace) + '" target="_blank" rel="noopener">' + esc(p.textoEnlace || 'Más información') + '</a></div>' : '') +
       '<div class="botones mt"><a class="btn btn-wa" href="' + wa(sitio, 'Hola, quiero información sobre «' + p.titulo + '» de la Fundación Reina Elizabeth.') + '" target="_blank" rel="noopener">' + ICO.wa + ' Pedir información</a></div>' +
       '</div>' +
       (p.portada ? '<div><img src="' + esc(p.portada) + '" alt="' + esc(p.titulo) + '" loading="lazy">' +
@@ -246,7 +251,7 @@
       (n.portada ? '<img src="' + esc(n.portada) + '" alt="' + esc(n.titulo) + '" style="border-radius:14px;margin-bottom:28px">' : '') +
       '<div class="texto">' + textoAHtml(n.contenido) + '</div>' +
       (yt ? '<div class="video"><iframe src="https://www.youtube-nocookie.com/embed/' + yt + '" title="Video: ' + esc(n.titulo) + '" allowfullscreen loading="lazy"></iframe></div>' : '') +
-      (n.enlace ? '<div class="botones mt"><a class="btn btn-primario" href="' + esc(n.enlace) + '" target="_blank" rel="noopener">' + esc(n.textoEnlace || 'Más información') + '</a></div>' : '') +
+      (n.enlace ? '<div class="botones mt"><a class="btn btn-primario" href="' + urlSegura(n.enlace) + '" target="_blank" rel="noopener">' + esc(n.textoEnlace || 'Más información') + '</a></div>' : '') +
       ((n.fotos || []).length ? '<h2 class="mt">Fotos</h2>' + galeria(n.fotos, n.titulo) : '') +
       '<div class="botones mt"><a class="btn btn-wa" href="https://wa.me/?text=' + encodeURIComponent(n.titulo + ' ' + url) + '" target="_blank" rel="noopener">' + ICO.wa + ' Compartir</a>' +
       '<a class="btn btn-borde-osc" href="/noticias/">← Todas las noticias</a></div>' +
@@ -258,15 +263,15 @@
   function paginaPublicaciones(sitio, datos, anio) {
     var r = sitio.revista || {};
     var filas = [['Título', r.titulo], ['ISSN', r.issn], ['Entidad editora', sitio.nombre], ['Editor', r.editor], ['Periodicidad', r.periodicidad], ['Acceso', r.acceso],
-      ['Sitio web', r.sitioWeb ? '<a href="' + esc(r.sitioWeb) + '" target="_blank" rel="noopener">' + esc(r.sitioWeb) + '</a>' : ''],
+      ['Sitio web', r.sitioWeb ? '<a href="' + urlSegura(r.sitioWeb) + '" target="_blank" rel="noopener">' + esc(r.sitioWeb) + '</a>' : '', 1],
       ['Contacto de la revista', r.correo ? '<a href="mailto:' + esc(r.correo) + '">' + esc(r.correo) + '</a>' : ''], ['Lugar de edición', r.lugar]];
     var c = sitio.contacto || {};
     var cuerpo = cab('Entidad editora', 'Publicaciones', 'La ' + sitio.nombre + ' es la entidad editora de la ' + (r.titulo || '') + ', publicación científica de acceso abierto editada en Santa Marta (Magdalena), Colombia.', 'Publicaciones') +
       '<section class="bloque"><div class="wrap estrecho"><h2>' + esc(r.titulo) + '</h2><div class="ficha"><dl>' +
-      filas.filter(function (f) { return f[1]; }).map(function (f) { return '<dt>' + f[0] + '</dt><dd>' + (/^</.test(f[1]) ? f[1] : esc(f[1])) + '</dd>'; }).join('') +
+      filas.filter(function (f) { return f[1]; }).map(function (f) { return '<dt>' + f[0] + '</dt><dd>' + (f[2] ? f[1] : esc(f[1])) + '</dd>'; }).join('') +
       '</dl></div><p class="mt">' + esc(sitio.nombre) + ' · ' + esc(c.direccion) + ' · <a href="mailto:' + esc(c.correo) + '">' + esc(c.correo) + '</a></p>' +
-      (r.sitioWeb ? '<a class="btn btn-primario" href="' + esc(r.sitioWeb) + '" target="_blank" rel="noopener">Ir a la revista</a>' : '') + '</div></section>';
-    return documento(sitio, datos, { ruta: '/publicaciones/', activo: 'publicaciones', titulo: 'Publicaciones', descripcion: 'La ' + sitio.nombre + ' es la entidad editora de la ' + r.titulo + ' (ISSN ' + r.issn + ').', cuerpo: cuerpo, anio: anio });
+      (r.sitioWeb ? '<a class="btn btn-primario" href="' + urlSegura(r.sitioWeb) + '" target="_blank" rel="noopener">Ir a la revista</a>' : '') + '</div></section>';
+    return documento(sitio, datos, { ruta: '/publicaciones/', activo: 'publicaciones', titulo: 'Publicaciones', descripcion: 'La ' + sitio.nombre + ' es la entidad editora de la ' + (r.titulo || '') + (r.issn ? ' (ISSN ' + r.issn + ')' : '') + '.', cuerpo: cuerpo, anio: anio });
   }
 
   // Información legal y de gestión de la Fundación (datos/sitio.json → transparencia)
@@ -283,7 +288,7 @@
       '<div class="botones mt"><a class="btn btn-primario" href="mailto:' + esc(c.correo) + '?subject=' + encodeURIComponent('Solicitud de documentos – Transparencia') + '">Solicitar documentos</a>' +
       '<a class="btn btn-wa" href="' + wa(sitio, 'Hola, quisiera recibir documentos de transparencia de la Fundación Reina Elizabeth.') + '" target="_blank" rel="noopener">' + ICO.wa + ' Escribir por WhatsApp</a></div>' +
       '</div></section>';
-    return documento(sitio, datos, { ruta: '/transparencia/', activo: 'transparencia', titulo: 'Transparencia', descripcion: 'Información legal, proyectos ejecutados y documentos de la ' + sitio.nombre + ' (NIT ' + sitio.nit + ').', cuerpo: cuerpo, anio: anio });
+    return documento(sitio, datos, { ruta: '/transparencia/', activo: 'transparencia', titulo: 'Transparencia', descripcion: 'Información legal, proyectos ejecutados y documentos de la ' + sitio.nombre + (sitio.nit ? ' (NIT ' + sitio.nit + ')' : '') + '.', cuerpo: cuerpo, anio: anio });
   }
 
   function paginaDonar(sitio, datos, anio) {
@@ -303,7 +308,7 @@
       '</ol></div></div></section>' +
       (proyectos.length ? '<section class="bloque blanco"><div class="wrap"><div class="intro"><h2>¿A qué proyecto quiere apoyar?</h2><p>Puede donar a la Fundación en general o a uno de nuestros proyectos. Solo indíquelo al enviar el comprobante.</p></div>' +
         '<div class="rejilla ' + (proyectos.length === 2 ? 'r2' : 'r3') + '">' + proyectos.map(tarjetaProyecto).join('') + '</div></div></section>' : '');
-    return documento(sitio, datos, { ruta: '/donar/', activo: 'donar', titulo: 'Donar', descripcion: 'Done a la ' + sitio.nombre + ' con la llave Bre-B ' + sitio.llave + '.', cuerpo: cuerpo, anio: anio });
+    return documento(sitio, datos, { ruta: '/donar/', activo: 'donar', titulo: 'Donar', descripcion: 'Done a la ' + sitio.nombre + (sitio.llave ? ' con la llave Bre-B ' + sitio.llave : '') + '.', cuerpo: cuerpo, anio: anio });
   }
 
   function paginaContacto(sitio, datos, anio) {
@@ -313,7 +318,7 @@
       (c.direccion ? '<div class="contacto-item"><span class="ico">' + ICO.pin + '</span><div><b>Dirección</b>' + esc(c.direccion) + '<br><a href="https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(c.direccion) + '" target="_blank" rel="noopener">Ver en el mapa</a></div></div>' : '') +
       (c.correo ? '<div class="contacto-item"><span class="ico">' + ICO.mail + '</span><div><b>Correo</b><a href="mailto:' + esc(c.correo) + '">' + esc(c.correo) + '</a></div></div>' : '') +
       (c.whatsapp ? '<div class="contacto-item"><span class="ico" style="color:#fff;background:var(--wa)">' + ICO.wa + '</span><div><b>WhatsApp</b><a href="' + wa(sitio, 'Hola, escribo desde la página de la Fundación Reina Elizabeth.') + '" target="_blank" rel="noopener">' + esc(c.whatsapp) + '</a></div></div>' : '') +
-      (c.instagram ? '<div class="contacto-item"><span class="ico">' + ICO.ig + '</span><div><b>Instagram</b><a href="' + esc(c.instagram) + '" target="_blank" rel="noopener">' + esc(c.instagram.replace(/^https?:\/\/(www\.)?instagram\.com\//, '@').replace(/\/$/, '')) + '</a></div></div>' : '') +
+      (c.instagram ? '<div class="contacto-item"><span class="ico">' + ICO.ig + '</span><div><b>Instagram</b><a href="' + urlSegura(c.instagram) + '" target="_blank" rel="noopener">' + esc(c.instagram.replace(/^https?:\/\/(www\.)?instagram\.com\//, '@').replace(/\/$/, '')) + '</a></div></div>' : '') +
       '</div><div class="llave"><div class="tit">Para donaciones · llave Bre-B</div><div class="valor">' + esc(sitio.llave) + '</div>' +
       '<div class="botones" style="justify-content:center"><button class="btn btn-accion" type="button" data-copiar="' + esc(sitio.llave) + '">Copiar llave</button><a class="btn btn-primario" href="/donar/">Cómo donar</a></div></div>' +
       '</div></section>';
@@ -348,7 +353,8 @@
 
   // Devuelve {ruta: contenido} con TODAS las páginas del sitio.
   function generarTodo(sitio, proyectosDatos, noticiasDatos, anio) {
-    var datos = { proyectos: proyectosDatos.proyectos || [], noticias: noticiasDatos.noticias || [] };
+    var slugBien = function (x) { return x && /^[a-z0-9-]{1,80}$/.test(x.slug || ''); };
+    var datos = { proyectos: (proyectosDatos.proyectos || []).filter(function (x) { return slugBien(x) && RESERVADAS.indexOf(x.slug) < 0; }), noticias: (noticiasDatos.noticias || []).filter(slugBien) };
     var out = {};
     out['index.html'] = paginaInicio(sitio, datos, anio);
     out['publicaciones/index.html'] = paginaPublicaciones(sitio, datos, anio);

@@ -4,6 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob: https:; connect-src 'self' https://api.github.com https://skynetgenesis.com; frame-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="no-referrer">
 <title>Panel de administración | fundacionreinaelizabeth.com</title>
 <link rel="icon" href="/img/logo/logo-fundacion.png">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -304,36 +306,15 @@ input[type=number]{font:inherit}
       <div id="aviso-revista"></div>
       <div class="pie-acciones"><button class="boton b-accion b-grande" type="button" id="btn-guardar-revista">Publicar cambios</button></div>
     </div>
-    <!-- Usuarios -->
-    <div data-panel="usuarios" class="oculto">
-      <div class="caja">
-        <h2>Personas que pueden entrar al panel</h2>
-        <p class="ayuda">Cada persona entra con su correo y su contraseña desde cualquier computador o celular. Para cambiar una contraseña, vuelva a crear el usuario con el mismo correo.</p>
-        <div class="lista" id="lista-usuarios"></div>
-      </div>
-      <div class="caja">
-        <h2>Agregar persona o cambiar contraseña</h2>
-        <div class="fila">
-          <div><label for="u-nombre">Nombre</label><input type="text" id="u-nombre" maxlength="60" placeholder="Ej.: Ricardo"></div>
-          <div><label for="u-correo">Correo</label><input type="email" id="u-correo" autocomplete="off"></div>
-        </div>
-        <div class="fila">
-          <div><label for="u-clave">Contraseña <span class="ayuda">(mínimo 12 caracteres)</span></label><input type="password" id="u-clave" autocomplete="new-password"></div>
-          <div><label for="u-clave2">Repetir contraseña</label><input type="password" id="u-clave2" autocomplete="new-password"></div>
-        </div>
-        <p class="ayuda">Use una contraseña que no use en otros sitios. Una frase larga es fácil de recordar y difícil de adivinar.</p>
-        <div id="aviso-usuarios"></div>
-        <div class="pie-acciones"><button class="boton b-accion b-grande" type="button" id="btn-guardar-usuario">Guardar usuario</button></div>
-      </div>
-    </div>
   </section>
 </main>
 <p class="firma">Panel desarrollado por SkyNet Genesis · contacto@skynetgenesis.com · WhatsApp 3044375758</p>
 
 <div class="cargando oculto" id="cargando"><div class="rueda"></div><div id="cargando-texto">Cargando…</div></div>
 
-<script src="/js/formato.js?t=20261116"></script>
+<script>document.write('<script src="/js/formato.js?t=' + Date.now() + '"><\/script>');</script>
 <script>
+if (window.top !== window.self) { document.documentElement.innerHTML = ''; window.top.location = window.self.location.href; }
 /* ===== Configuración de esta web (cambiar solo esto al copiar el panel a otra web) ===== */
 var CONFIG = {
   dueno: 'RL-rikardolondono',            // usuario de GitHub
@@ -371,17 +352,22 @@ function gh(ruta, op) {
   op = op || {};
   var h = { 'Authorization': 'Bearer ' + estado.llave, 'Accept': op.accept || 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28' };
   if (op.body) h['Content-Type'] = 'application/json';
-  return fetch(ruta.indexOf('http') === 0 ? ruta : API + ruta, { method: op.method || 'GET', headers: h, body: op.body ? JSON.stringify(op.body) : undefined, cache: 'no-store' })
+  var ctl = window.AbortController ? new AbortController() : null, reloj = ctl ? setTimeout(function () { ctl.abort(); }, op.espera || 90000) : 0;
+  return fetch(ruta.indexOf('http') === 0 ? ruta : API + ruta, { method: op.method || 'GET', headers: h, body: op.body ? JSON.stringify(op.body) : undefined, cache: 'no-store', signal: ctl ? ctl.signal : undefined })
     .then(function (r) {
       if (op.accept === 'application/vnd.github.raw') return r.ok ? r.text() : r.text().then(function (t) { throw errorGH(r.status, t); });
-      return r.text().then(function (t) { var j = t ? JSON.parse(t) : {}; if (!r.ok) throw errorGH(r.status, j.message || t); return j; });
-    }, function () { throw errorGH(0); });
+      return r.text().then(function (t) { var j = {}; try { j = t ? JSON.parse(t) : {}; } catch (x) { if (r.ok) throw errorGH(r.status, 'GitHub respondió algo inesperado (' + r.status + '). Intente de nuevo.'); j = {}; } if (!r.ok) throw errorGH(r.status, j.message || t); return j; });
+    }, function (e) { throw errorGH(e && e.name === 'AbortError' ? -1 : 0); })
+    .then(function (v) { clearTimeout(reloj); return v; }, function (e) { clearTimeout(reloj); throw e; });
 }
 function errorGH(st, msg) {
   var e = new Error(msg); e.status = st;
   if (st === 401) e.message = 'La llave no es válida o ya venció. Cree una nueva en GitHub y vuelva a entrar.';
   else if (st === 403) e.message = 'La llave no tiene permiso para escribir en esta web. Revise que tenga «Contents: Read and write» sobre el repositorio ' + CONFIG.repo + '.';
   else if (st === 404) e.message = 'No se encontró el repositorio ' + CONFIG.repo + ' con esta llave. Revise que la llave tenga acceso a ese repositorio.';
+  else if (st === 409 || st === 422) { e.message = 'La web cambió mientras se publicaba. Pulse «Recargar» y vuelva a intentarlo.'; e.recargar = true; }
+  else if (st >= 500) e.message = 'GitHub está fallando en este momento. Intente de nuevo en unos minutos.';
+  else if (st === -1) e.message = 'GitHub no respondió a tiempo. Revise su conexión e intente de nuevo.';
   else if (!st) e.message = 'No hay conexión a internet. Intente de nuevo.';
   return e;
 }
@@ -416,7 +402,10 @@ function confirmarCambios(textos, imagenes, borrar, mensaje) {
   }).then(function (t) {
     return gh('/git/commits', { method: 'POST', body: { message: mensaje, tree: t.sha, parents: [base] } });
   }).then(function (c) {
-    return gh('/git/refs/heads/' + CONFIG.rama, { method: 'PATCH', body: { sha: c.sha } }).then(function () { estado.commitBase = c.sha; return c; });
+    return gh('/git/refs/heads/' + CONFIG.rama, { method: 'PATCH', body: { sha: c.sha } }).then(function () { estado.commitBase = c.sha; return c; }, function (e) {
+      if (e.status > 0 && e.status < 500) throw e;
+      return refActual().then(function (sha) { if (sha !== c.sha) throw e; estado.commitBase = c.sha; return c; }, function () { throw e; });
+    });
   });
 }
 
@@ -460,7 +449,8 @@ function publicar(cand, mensaje, avisoId, alTerminar) {
 /* ---------- Ingreso (correo y contraseña por el servicio central de SkyNet Genesis) ---------- */
 function api(accion, datos) {
   datos = datos || {}; datos.sitio = CONFIG.sitioId; datos.accion = accion;
-  return fetch(CONFIG.ingreso + '?sitio=' + encodeURIComponent(CONFIG.sitioId), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(datos), cache: 'no-store' })
+  var ctl = window.AbortController ? new AbortController() : null; if (ctl) setTimeout(function () { ctl.abort(); }, 45000);
+  return fetch(CONFIG.ingreso + '?sitio=' + encodeURIComponent(CONFIG.sitioId), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(datos), cache: 'no-store', signal: ctl ? ctl.signal : undefined })
     .then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { if (!r.ok || !j.ok) { var e = new Error(j.error || 'No se pudo conectar con el servicio de ingreso. Intente de nuevo.'); e.status = r.status; throw e; } return j; }); },
           function () { throw new Error('No hay conexión a internet. Intente de nuevo.'); });
 }
@@ -478,7 +468,9 @@ function cargarPanel(llave) {
     return Promise.all([refActual(), leerArchivo('datos/sitio.json'), leerArchivo('datos/proyectos.json'), leerArchivo('datos/noticias.json')]);
   }).then(function (r) {
     estado.commitBase = r[0];
-    estado.sitio = JSON.parse(r[1]); estado.proyectos = JSON.parse(r[2]).proyectos || []; estado.noticias = JSON.parse(r[3]).noticias || [];
+    var leer = function (t, nombre) { try { return JSON.parse(t); } catch (x) { throw new Error('El archivo datos/' + nombre + '.json está dañado. Avise a soporte (contacto@skynetgenesis.com).'); } };
+    if (!window.Formato) throw new Error('No se pudo cargar el generador de páginas. Recargue el panel.');
+    estado.sitio = leer(r[1], 'sitio'); estado.proyectos = leer(r[2], 'proyectos').proyectos || []; estado.noticias = leer(r[3], 'noticias').noticias || [];
     $('vista-ingreso').classList.add('oculto'); $('vista-panel').classList.remove('oculto'); $('acciones-barra').classList.remove('oculto');
     cargando(false); pintarListas(); pintarGeneral(); pintarRevista();
   }).catch(function (e) {
@@ -511,7 +503,7 @@ $('btn-olvido').onclick = pedirEnlace;
 $('btn-primera').onclick = pedirEnlace;
 $('btn-clave-nueva').onclick = function () {
   var c1 = $('nueva-clave').value, c2 = $('nueva-clave2').value;
-  if (c1.length < 8) { aviso('aviso-nueva', 'error', 'La contraseña debe tener al menos 8 caracteres.'); return; }
+  if (c1.length < 12) { aviso('aviso-nueva', 'error', 'La contraseña debe tener al menos 12 caracteres (una frase larga es fácil de recordar).'); return; }
   if (c1 !== c2) { aviso('aviso-nueva', 'error', 'Las dos contraseñas no coinciden.'); return; }
   var codigo = (location.hash.match(/clave=([a-f0-9]+)/) || [])[1] || '';
   cargando(true, 'Guardando…');
@@ -536,7 +528,7 @@ $('btn-llave').onclick = function () {
 $('btn-salir').onclick = function () {
   if (estado.cambiosSinGuardar && !confirm('Tiene cambios sin publicar. ¿Salir de todos modos?')) return;
   var s = leerLS(CONFIG.claveLocal); borrarLS(CONFIG.claveLocal); estado.cambiosSinGuardar = false;
-  (s ? api('salir', { sesion: s }).catch(function () {}) : Promise.resolve()).then(function () { location.reload(); });
+  (s ? api('salir', { sesion: s }).catch(function () { alert('Se cerró la sesión en este equipo, pero no se pudo avisar al servidor. Si fue un equipo ajeno, cambie su contraseña.'); }) : Promise.resolve()).then(function () { location.reload(); });
 };
 window.addEventListener('beforeunload', function (e) { if (estado.cambiosSinGuardar) { e.preventDefault(); e.returnValue = ''; } });
 (function () {
@@ -742,9 +734,10 @@ $('btn-vista').onclick = function () {
   Object.keys(nuevasImagenes).forEach(function (r) { html = html.split(r).join(nuevasImagenes[r]); });
   html = html.replace('<head>', '<head><base href="' + location.origin + '/">');
   html = html.replace('<body>', '<body><div style="background:#14A38B;color:#fff;text-align:center;padding:8px;font-weight:700;font-family:sans-serif">VISTA PREVIA — todavía no está publicada</div>');
-  var w = window.open('', '_blank');
-  if (!w) { aviso('aviso-editor', 'error', 'El navegador bloqueó la ventana de vista previa. Permita las ventanas emergentes para este sitio.'); return; }
-  w.document.open(); w.document.write(html); w.document.close();
+  var caja = document.createElement('div'); caja.style.cssText = 'position:fixed;inset:0;z-index:9999;background:#fff;display:flex;flex-direction:column';
+  var cerrar = boton('✕ Cerrar vista previa', 'b-principal', function () { caja.remove(); }); cerrar.style.cssText = 'margin:8px;align-self:flex-end';
+  var f = document.createElement('iframe'); f.setAttribute('sandbox', ''); f.srcdoc = html; f.style.cssText = 'flex:1;border:0;width:100%';
+  caja.appendChild(cerrar); caja.appendChild(f); document.body.appendChild(caja);
 };
 $('btn-publicar').onclick = function () {
   var x = leerFormulario(); var err = validar(x); if (err) { aviso('aviso-editor', 'error', err); return; }
@@ -799,11 +792,12 @@ document.querySelector('[data-panel=general]').addEventListener('input', functio
 function fotoGeneral(input, campo, vista, max) {
   $(input).addEventListener('change', function () {
     var a = this.files && this.files[0]; this.value = ''; if (!a) return;
+    cargando(true, 'Preparando foto…');
     reducirImagen(a, max, 0.84).then(function (d) {
       var ruta = '/img/inicio/' + nombreUnico(campo === 'heroFoto' ? 'portada' : 'nosotros');
       marcarBorrar(estado.sitio[campo]);
       nuevasImagenes[ruta] = d; pendientesGeneral[campo] = ruta; $(vista).src = d; estado.cambiosSinGuardar = true;
-    }).catch(function (e) { aviso('aviso-general', 'error', e.message); });
+    }).catch(function (e) { aviso('aviso-general', 'error', e.message); }).then(function () { cargando(false); });
   });
 }
 fotoGeneral('g-herofoto', 'heroFoto', 'g-herofoto-vista', 1800);
@@ -836,54 +830,12 @@ $('btn-guardar-revista').onclick = function () {
   var cand = candidato();
   cand.sitio.revista = { titulo: $('r-titulo').value.trim(), issn: $('r-issn').value.trim(), editor: $('r-editor').value.trim(), periodicidad: $('r-periodicidad').value.trim(),
     acceso: $('r-acceso').value.trim(), sitioWeb: $('r-web').value.trim(), correo: $('r-correo').value.trim(), lugar: $('r-lugar').value.trim() };
+  if (cand.sitio.revista.sitioWeb && !/^https?:\/\//i.test(cand.sitio.revista.sitioWeb)) { aviso('aviso-revista', 'error', 'El sitio web de la revista debe empezar por https://'); return; }
   if (!cand.sitio.revista.titulo || !cand.sitio.revista.issn) { aviso('aviso-revista', 'error', 'El título y el ISSN son obligatorios: esta página la revisa Latindex.'); return; }
   if (!confirm('Esta ficha la usa Latindex. ¿Confirma que los datos son oficiales?')) return;
   publicar(cand, 'Actualización de la ficha de la revista', 'aviso-revista', pintarRevista);
 };
 
-/* ---------- Usuarios (ingreso con contraseña) ---------- */
-function pintarUsuarios() {
-  var c = $('lista-usuarios'); c.innerHTML = '';
-  if (!estado.accesos.usuarios.length) { c.innerHTML = '<div class="aviso info">Todavía no hay usuarios. Cree el primero abajo.</div>'; return; }
-  estado.accesos.usuarios.forEach(function (u) {
-    var d = document.createElement('div'); d.className = 'item';
-    var t = document.createElement('div'); t.className = 'item__txt';
-    var b = document.createElement('b'); b.textContent = u.nombre || 'Usuario'; var sp = document.createElement('span'); sp.textContent = 'Creado el ' + (u.creado || '');
-    t.appendChild(b); t.appendChild(sp);
-    var acc = document.createElement('div'); acc.className = 'item__btn';
-    acc.appendChild(boton('Quitar acceso', 'b-peligro b-chico', function () { quitarUsuario(u); }));
-    d.appendChild(t); d.appendChild(acc); c.appendChild(d);
-  });
-}
-function guardarAccesos(acc, mensaje, avisoId, alTerminar) {
-  cargando(true, 'Guardando…');
-  return confirmarCambios({ 'admin/accesos.json': JSON.stringify(acc, null, 1) }, {}, [], mensaje).then(function () {
-    estado.accesos = acc; cargando(false); pintarUsuarios(); if (alTerminar) alTerminar(); return true;
-  }).catch(function (e) { cargando(false); aviso(avisoId, 'error', 'No se pudo guardar: ' + e.message); return false; });
-}
-$('btn-guardar-usuario').onclick = function () {
-  var nombre = $('u-nombre').value.trim(), correo = $('u-correo').value.trim(), c1 = $('u-clave').value, c2 = $('u-clave2').value;
-  if (!nombre) { aviso('aviso-usuarios', 'error', 'Escriba el nombre.'); return; }
-  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(correo)) { aviso('aviso-usuarios', 'error', 'Revise el correo.'); return; }
-  var err = Acceso.claveValida(c1); if (err) { aviso('aviso-usuarios', 'error', err); return; }
-  if (c1 !== c2) { aviso('aviso-usuarios', 'error', 'Las dos contraseñas no coinciden.'); return; }
-  cargando(true, 'Protegiendo la contraseña…');
-  Acceso.cifrar(estado.llave, nombre, correo, c1).then(function (reg) {
-    var acc = clonar(estado.accesos);
-    var existe = acc.usuarios.some(function (u) { return u.id === reg.id; });
-    acc.usuarios = acc.usuarios.filter(function (u) { return u.id !== reg.id; }).concat([reg]);
-    return guardarAccesos(acc, (existe ? 'Contraseña cambiada: ' : 'Nuevo usuario del panel: ') + nombre, 'aviso-usuarios', function () {
-      ['u-nombre', 'u-correo', 'u-clave', 'u-clave2'].forEach(function (id) { $(id).value = ''; });
-      aviso('aviso-usuarios', 'ok', '✔ Listo. ' + nombre + ' ya puede entrar con su correo y contraseña (en 1 o 2 minutos, desde cualquier equipo).');
-    });
-  }).catch(function (e) { cargando(false); aviso('aviso-usuarios', 'error', e.message); });
-};
-function quitarUsuario(u) {
-  if (estado.accesos.usuarios.length === 1 && !confirm('Es el único usuario. Si lo quita, solo se podrá entrar con la llave de GitHub. ¿Continuar?')) return;
-  if (!confirm('¿Quitar el acceso de ' + (u.nombre || 'este usuario') + '?')) return;
-  var acc = clonar(estado.accesos); acc.usuarios = acc.usuarios.filter(function (x) { return x.id !== u.id; });
-  guardarAccesos(acc, 'Acceso quitado: ' + (u.nombre || ''), 'aviso-usuarios', function () { aviso('aviso-usuarios', 'ok', '✔ Acceso quitado.'); });
-}
 </script>
 </body>
 </html>
