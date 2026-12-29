@@ -6,7 +6,7 @@
   else raiz.Formato = fabrica();
 })(typeof self !== 'undefined' ? self : this, function () {
   var SITIO = 'https://fundacionreinaelizabeth.com';
-  var VERSION = '4';
+  var VERSION = '5';
   var MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
   // Direcciones que no pueden usar los proyectos (ya son secciones fijas o redirecciones antiguas)
   var RESERVADAS = ['admin', 'css', 'js', 'img', 'datos', 'noticias', 'publicaciones', 'transparencia', 'donar', 'contacto', '404', 'index', 'sitemap', 'robots', 'cname',
@@ -68,6 +68,8 @@
     var m = String(url || '').match(/(?:youtu\.be\/|youtube\.com\/(?:watch\?v=|embed\/|shorts\/|live\/))([\w-]{11})/);
     return m ? m[1] : '';
   }
+  // Los Shorts de YouTube son verticales: se muestran en formato 9:16.
+  function claseVideo(url) { return /youtube\.com\/shorts\//.test(String(url || '')) ? ' vertical' : ''; }
   // Cada foto de galería tiene su miniatura en la subcarpeta /mini/ de la misma carpeta.
   function mini(ruta) { return String(ruta).replace(/\/([^\/]+)$/, '/mini/$1'); }
   function numWa(n) { return String(n || '').replace(/\D/g, '').replace(/^57(?=\d{10}$)/, ''); }
@@ -228,7 +230,7 @@
         (p.aliado ? '<img src="' + esc(p.aliado) + '" alt="Aliado del proyecto" style="max-width:200px;margin:20px auto 0;box-shadow:none" loading="lazy">' : '') + '</div>' : '') +
       '</div></section>' +
       ((p.fotos || []).length || yt || p.apoyo ? '<section class="bloque" id="galeria"><div class="wrap">' +
-        (yt ? '<div class="video"><iframe src="https://www.youtube-nocookie.com/embed/' + yt + '" title="Video: ' + esc(p.titulo) + '" allowfullscreen loading="lazy"></iframe></div>' : '') +
+        (yt ? '<div class="video' + claseVideo(p.video) + '"><iframe src="https://www.youtube-nocookie.com/embed/' + yt + '" title="Video: ' + esc(p.titulo) + '" allowfullscreen loading="lazy"></iframe></div>' : '') +
         ((p.fotos || []).length ? '<div class="intro"><span class="eyebrow">Galería</span><h2>' + esc(p.tituloGaleria || 'Fotos del proyecto') + '</h2>' +
           (p.notaGaleria ? '<p>' + esc(p.notaGaleria) + '</p>' : '') + '</div>' + galeria(p.fotos, p.titulo) : '') +
         (p.apoyo ? apoyo(sitio, p.titulo) : '') + '</div></section>' : '');
@@ -250,7 +252,7 @@
       '<section class="bloque blanco"><div class="wrap estrecho">' +
       (n.portada ? '<img src="' + esc(n.portada) + '" alt="' + esc(n.titulo) + '" style="border-radius:14px;margin-bottom:28px">' : '') +
       '<div class="texto">' + textoAHtml(n.contenido) + '</div>' +
-      (yt ? '<div class="video"><iframe src="https://www.youtube-nocookie.com/embed/' + yt + '" title="Video: ' + esc(n.titulo) + '" allowfullscreen loading="lazy"></iframe></div>' : '') +
+      (yt ? '<div class="video' + claseVideo(n.video) + '"><iframe src="https://www.youtube-nocookie.com/embed/' + yt + '" title="Video: ' + esc(n.titulo) + '" allowfullscreen loading="lazy"></iframe></div>' : '') +
       (n.enlace ? '<div class="botones mt"><a class="btn btn-primario" href="' + urlSegura(n.enlace) + '" target="_blank" rel="noopener">' + esc(n.textoEnlace || 'Más información') + '</a></div>' : '') +
       ((n.fotos || []).length ? '<h2 class="mt">Fotos</h2>' + galeria(n.fotos, n.titulo) : '') +
       '<div class="botones mt"><a class="btn btn-wa" href="https://wa.me/?text=' + encodeURIComponent(n.titulo + ' ' + url) + '" target="_blank" rel="noopener">' + ICO.wa + ' Compartir</a>' +
